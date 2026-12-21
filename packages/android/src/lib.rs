@@ -16,7 +16,7 @@
 use std::sync::Arc;
 
 use hyperchad::router::remote::RemoteOrigin;
-use hyperchad_renderer_android::{AppConfig, AppRoutes};
+use hyperchad_renderer_android::{AppConfig, AppEnvironment, AppRoutes};
 
 /// The server the app talks to: `WWMTF_SERVER_URL` at build time, or the
 /// development server as the emulator reaches its host (`10.0.2.2`).
@@ -25,14 +25,17 @@ pub const SERVER_URL: &str = match option_env!("WWMTF_SERVER_URL") {
     None => "http://10.0.2.2:8343",
 };
 
-/// The app as the Android host runs it.
+/// The app as the Android host runs it. The session cookie is kept in the app's
+/// private files, so the player stays signed in across restarts.
 ///
 /// # Panics
 ///
 /// * If the HTTP client cannot be created
 #[must_use]
-pub fn app() -> AppConfig {
-    let origin = RemoteOrigin::new(SERVER_URL).expect("HTTP client for the wwmtf server");
+pub fn app(environment: &AppEnvironment) -> AppConfig {
+    let origin = RemoteOrigin::new(SERVER_URL)
+        .expect("HTTP client for the wwmtf server")
+        .with_cookie_file(environment.data_dir.join("cookies"));
     AppConfig {
         routes: AppRoutes::Remote(Arc::new(origin)),
         initial_route: "/".to_owned(),
