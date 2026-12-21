@@ -17,7 +17,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
-    private let controller = GameViewController()
+    private let controller = HyperChadViewController()
 
     func scene(_ scene: UIScene, willConnectTo _: UISceneSession, options _: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
@@ -30,18 +30,5 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // Scripts drive debug builds on a simulator (HyperChad's `drive.sh`).
         controller.hyperChad.listenForAutomation("com.wwmtf.ios")
         #endif
-    }
-}
-
-final class GameViewController: UIViewController {
-    let hyperChad = HyperChadView()
-
-    override func loadView() {
-        view = hyperChad
-    }
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        hyperChad.start()
     }
 }
