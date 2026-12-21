@@ -702,7 +702,7 @@ mod tests {
             }
         };
         assert_eq!(containers.len(), 1);
-        assert!(!containers[0].overrides.is_empty());
+        assert_ne!(containers[0].overrides.len(), 0);
     }
 
     #[test]

@@ -576,7 +576,7 @@ mod tests {
         );
         assert!(pending.unplace(4));
         assert_eq!(pending.selected_tile, Some(4));
-        assert!(pending.placements.is_empty());
+        assert_eq!(pending.placements.len(), 0);
 
         let rack = vec![(3, 'A', 1), (4, 'B', 3), (5, 'C', 3)];
         assert_eq!(

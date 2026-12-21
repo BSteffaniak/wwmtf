@@ -173,7 +173,7 @@ impl GameSharedStateDispatcher {
             .unwrap_or(0);
         let previous = self
             .dashboard_revision
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |revision| {
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |revision| {
                 Some((revision + 1).max(game_revision))
             })
             .unwrap_or_default();

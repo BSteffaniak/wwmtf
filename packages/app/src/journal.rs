@@ -1119,11 +1119,12 @@ mod tests {
                     actual: 0
                 })
             ));
-            assert!(
+            assert_eq!(
                 load_events(&*db, game_id, 0)
                     .await
                     .expect("journal remains queryable")
-                    .is_empty()
+                    .len(),
+                0
             );
             let rows = db
                 .select("games")
@@ -1463,11 +1464,12 @@ mod tests {
     fn journal_load_and_snapshot_round_trip_on_turso() {
         block_on(async {
             let (db, game_id, state) = initialized_database().await;
-            assert!(
+            assert_eq!(
                 load_events(&*db, game_id, 0)
                     .await
                     .expect("events load")
-                    .is_empty()
+                    .len(),
+                0
             );
             store_snapshot(&*db, game_id, &state, 0)
                 .await

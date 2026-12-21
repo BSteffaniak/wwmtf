@@ -330,13 +330,14 @@ mod tests {
                     .display_name,
                 "Ada Lovelace"
             );
-            assert!(
+            assert_eq!(
                 db.select("password_credentials")
                     .where_eq("user_id", created.user_id)
                     .execute(&*db)
                     .await
                     .unwrap()
-                    .is_empty()
+                    .len(),
+                0
             );
         });
     }

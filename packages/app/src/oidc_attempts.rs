@@ -359,12 +359,13 @@ mod tests {
             cleanup_oidc_attempts(&*db, now)
                 .await
                 .expect("terminal attempt cleans");
-            assert!(
+            assert_eq!(
                 db.select("auth_login_attempts")
                     .execute(&*db)
                     .await
                     .expect("attempts load")
-                    .is_empty()
+                    .len(),
+                0
             );
         });
     }

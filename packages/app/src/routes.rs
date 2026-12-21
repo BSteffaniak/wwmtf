@@ -2496,11 +2496,8 @@ pub fn game_view_response(game: &AuthorizedGamePage) -> View {
 mod tests {
     use futures_lite::future::block_on;
     use hyperchad::{
-        router::RequestInfo,
-        shared_state_models::ParticipantId,
-        shared_state_transport::{
-            AuthenticatedTransportContext, SharedStateTransportDispatcher as _,
-        },
+        router::RequestInfo, shared_state_models::ParticipantId,
+        shared_state_transport::AuthenticatedTransportContext,
     };
     use switchy_database::query::FilterableQuery as _;
     use time::Duration;
@@ -3297,12 +3294,13 @@ mod tests {
             .expect("dashboard renders");
 
             assert!(rendered.contains("The dashboard action is unknown"));
-            assert!(
+            assert_eq!(
                 crate::dashboard_projection(&*database, &alice)
                     .await
                     .expect("projection")
                     .pending
-                    .is_empty()
+                    .len(),
+                0
             );
         });
     }
@@ -4000,7 +3998,7 @@ mod tests {
                 .payload
                 .deserialize()
                 .expect("Alice dashboard view decodes");
-            assert!(alice_view.projection.pending.is_empty());
+            assert_eq!(alice_view.projection.pending.len(), 0);
             assert_eq!(alice_view.projection.games.len(), 1);
         });
     }
@@ -5049,7 +5047,7 @@ mod tests {
                 true,
             )
             .await;
-            assert!(production.response.cookies.is_empty());
+            assert_eq!(production.response.cookies.len(), 0);
             let rendered = production
                 .primary
                 .expect("response has primary content")

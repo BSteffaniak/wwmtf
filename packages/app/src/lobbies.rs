@@ -1238,7 +1238,7 @@ mod tests {
             );
             let lobby = load_lobby(&*db, &id, bob).await.expect("member view");
             assert_eq!(lobby.settings, settings);
-            assert!(lobby.invited_usernames.is_empty());
+            assert_eq!(lobby.invited_usernames.len(), 0);
             assert_eq!(lobby.usernames[bob], "bob");
             respond_lobby_invitation(&*db, &id, carol, true, policy, now)
                 .await
@@ -1251,12 +1251,13 @@ mod tests {
             respond_lobby_invitation(&*db, &id, dave, false, policy, now)
                 .await
                 .expect("decline after failed acceptance rolls back");
-            assert!(
+            assert_eq!(
                 crate::dashboard_projection(&*db, dave)
                     .await
                     .expect("dashboard")
                     .pending
-                    .is_empty()
+                    .len(),
+                0
             );
             let game = start_lobby(&*db, &id, alice, policy, now, 17)
                 .await
@@ -1851,12 +1852,13 @@ mod tests {
                 assert_eq!(pending.len(), 1);
                 assert_eq!(pending[0].kind, "LOBBY_INVITATION");
             }
-            assert!(
+            assert_eq!(
                 crate::dashboard_projection(&*db, mallory)
                     .await
                     .expect("dashboard")
                     .pending
-                    .is_empty()
+                    .len(),
+                0
             );
             respond_lobby_invitation(&*db, &rematch, alice, true, policy, now)
                 .await

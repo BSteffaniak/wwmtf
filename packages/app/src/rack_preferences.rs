@@ -148,7 +148,6 @@ pub fn swap_rack_tiles(order: &[u16], first: TileId, second: TileId) -> Vec<u16>
 
 #[cfg(test)]
 mod tests {
-    use switchy_database::query::FilterableQuery as _;
     use wwmtf_game_domain::GameCommand;
 
     use super::*;
@@ -274,7 +273,7 @@ mod tests {
         let mut sorted = shuffled;
         sorted.sort_unstable();
         assert_eq!(sorted, [1, 2, 3, 4]);
-        assert!(shuffle_rack_order_with(&[], || 0).is_empty());
+        assert_eq!(shuffle_rack_order_with(&[], || 0).len(), 0);
         assert_eq!(shuffle_rack_order_with(&[7], || 0), [7]);
     }
 
