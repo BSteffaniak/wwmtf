@@ -2,7 +2,6 @@ package com.wwmtf.android
 
 import android.app.Activity
 import android.os.Bundle
-import android.window.OnBackInvokedDispatcher
 import com.hyperchad.android.HyperChadView
 
 /** Shows the wwmtf server's pages with HyperChad's Android Views toolkit. */
@@ -16,16 +15,13 @@ class MainActivity : Activity() {
         view.onTitle = { title = it ?: "Words with More Than Friends" }
         setContentView(view)
         view.start()
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
-                view.back()
-            }
-        }
+        // Back goes back a page; on the first page it leaves the app.
+        view.handleBack(this)
     }
 
     @Deprecated("Superseded by the back invoked callback on Android 13+")
     override fun onBackPressed() {
-        view.back()
+        if (!view.back()) super.onBackPressed()
     }
 
     override fun onDestroy() {
