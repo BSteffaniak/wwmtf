@@ -14,14 +14,34 @@ android {
         applicationId = "com.wwmtf.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // Release builds pass these (see .github/workflows/mobile.yml): the
+        // commit count, so every later build updates an earlier one.
+        versionCode = (findProperty("wwmtf.versionCode") as String?)?.toInt() ?: 1
+        versionName = findProperty("wwmtf.versionName") as String? ?: "0.1.0"
+    }
+
+    // The release key, kept out of the repository: WWMTF_ANDROID_KEYSTORE (a
+    // PKCS12 keystore with the key `wwmtf`) and WWMTF_ANDROID_KEYSTORE_PASSWORD.
+    // Without them a release build is unsigned.
+    val releaseSigning = System.getenv("WWMTF_ANDROID_KEYSTORE")?.let { keystore ->
+        val password = System.getenv("WWMTF_ANDROID_KEYSTORE_PASSWORD")
+            ?: error("WWMTF_ANDROID_KEYSTORE_PASSWORD is not set")
+        signingConfigs.create("release") {
+            storeFile = file(keystore)
+            storeType = "PKCS12"
+            storePassword = password
+            keyAlias = "wwmtf"
+            keyPassword = password
+        }
     }
 
     buildTypes {
         // A debug build may talk to a development server over plain HTTP.
         debug { manifestPlaceholders["cleartext"] = "true" }
-        release { manifestPlaceholders["cleartext"] = "false" }
+        release {
+            manifestPlaceholders["cleartext"] = "false"
+            releaseSigning?.let { signingConfig = it }
+        }
     }
 
     sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("rustJniLibs"))
