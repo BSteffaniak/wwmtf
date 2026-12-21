@@ -2,7 +2,8 @@
 //!
 //! The app is a native client of the wwmtf server: every page, move and form
 //! goes to the server, which answers with views instead of HTML, and Android's
-//! own views show them. The game stays server-authoritative; nothing about it
+//! own views show them. The server's shared-state stream keeps lobbies and games
+//! live, as in a browser. The game stays server-authoritative; nothing about it
 //! runs on the phone.
 //!
 //! The server's address is fixed when the library is built, from
@@ -33,13 +34,17 @@ pub const SERVER_URL: &str = match option_env!("WWMTF_SERVER_URL") {
 /// * If the HTTP client cannot be created
 #[must_use]
 pub fn app(environment: &AppEnvironment) -> AppConfig {
-    let origin = RemoteOrigin::new(SERVER_URL)
-        .expect("HTTP client for the wwmtf server")
-        .with_cookie_file(environment.data_dir.join("cookies"));
+    let origin = Arc::new(
+        RemoteOrigin::new(SERVER_URL)
+            .expect("HTTP client for the wwmtf server")
+            .with_cookie_file(environment.data_dir.join("cookies")),
+    );
     AppConfig {
-        routes: AppRoutes::Remote(Arc::new(origin)),
+        routes: AppRoutes::Remote(origin.clone()),
         initial_route: "/".to_owned(),
         background: None,
+        // The server's shared-state stream keeps games and lobbies live.
+        live: Some(origin),
     }
 }
 
