@@ -1,25 +1,30 @@
 [package]
 authors     = { workspace = true }
 categories  = ["games"]
-description = "Words with More Than Friends on Android, as a native client of the server"
+description = "Words with More Than Friends on Android and iOS, as a native client of the server"
 edition     = { workspace = true }
-keywords    = ["android", "game", "hyperchad", "word"]
+keywords    = ["android", "game", "hyperchad", "ios", "word"]
 license     = { workspace = true }
-name        = "wwmtf_android"
+name        = "wwmtf_mobile"
 publish     = false
 readme      = { workspace = true }
 repository  = { workspace = true }
 version     = { workspace = true }
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+# A shared library for Android, a static library for iOS.
+crate-type = ["cdylib", "rlib", "staticlib"]
 
 [dependencies]
 hyperchad                  = { workspace = true, features = ["router", "router-remote"] }
 hyperchad_renderer_android = { workspace = true, features = ["remote"] }
 
+[target.'cfg(target_os = "ios")'.dependencies]
+hyperchad_renderer_ios = { workspace = true, features = ["remote"] }
+
 [features]
 fail-on-warnings = [
     "hyperchad/fail-on-warnings",
     "hyperchad_renderer_android/fail-on-warnings",
+    "hyperchad_renderer_ios/fail-on-warnings",
 ]

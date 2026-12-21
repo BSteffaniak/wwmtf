@@ -38,7 +38,7 @@ dependencies {
     implementation(project(":views"))
 }
 
-// libwwmtf_android.so, built for each ABI with the NDK's clang as its linker.
+// libwwmtf_mobile.so, built for each ABI with the NDK's clang as its linker.
 // `-Phyperchad.abis=arm64-v8a,x86_64` picks the ABIs (default arm64-v8a) and
 // `-Pwwmtf.server=https://...` the server the app talks to.
 val abiTargets = mapOf(
@@ -51,11 +51,11 @@ val server = findProperty("wwmtf.server") as String?
 // `-Phyperchad.cargoConfig=<file>` passes extra Cargo configuration, such as a
 // `[patch]` building against a local HyperChad checkout.
 val cargoConfig = findProperty("hyperchad.cargoConfig") as String?
-val repoRoot = rootDir.resolve("../..").canonicalFile
+val repoRoot = rootDir.resolve("../../..").canonicalFile
 val rustTarget = repoRoot.resolve("target")
 
 val buildRust by tasks.registering {
-    description = "Builds libwwmtf_android.so for the selected ABIs"
+    description = "Builds libwwmtf_mobile.so for the selected ABIs"
     outputs.dir(layout.buildDirectory.dir("rustJniLibs"))
     outputs.upToDateWhen { false }
     doLast {
@@ -67,7 +67,7 @@ val buildRust by tasks.registering {
             val triple = abiTargets[abi] ?: error("unsupported ABI $abi")
             val env = triple.uppercase().replace('-', '_')
             val clang = "$bin/${triple}26-clang"
-            val command = mutableListOf("cargo", "build", "-p", "wwmtf_android", "--target", triple)
+            val command = mutableListOf("cargo", "build", "-p", "wwmtf_mobile", "--target", triple)
             if (rustProfile == "release") command += "--release"
             if (cargoConfig != null) command += listOf("--config", cargoConfig)
             providers.exec {
@@ -80,7 +80,7 @@ val buildRust by tasks.registering {
                 if (server != null) environment("WWMTF_SERVER_URL", server)
             }.result.get().assertNormalExitValue()
             copy {
-                from(rustTarget.resolve("$triple/$rustProfile/libwwmtf_android.so"))
+                from(rustTarget.resolve("$triple/$rustProfile/libwwmtf_mobile.so"))
                 into(layout.buildDirectory.dir("rustJniLibs/$abi"))
             }
         }

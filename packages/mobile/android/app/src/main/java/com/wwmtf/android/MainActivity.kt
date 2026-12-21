@@ -10,7 +10,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        System.loadLibrary("wwmtf_android")
+        System.loadLibrary("wwmtf_mobile")
         view = HyperChadView(this)
         view.onTitle = { title = it ?: "Words with More Than Friends" }
         setContentView(view)
