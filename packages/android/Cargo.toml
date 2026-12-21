@@ -16,7 +16,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 hyperchad                  = { workspace = true, features = ["router", "router-remote"] }
-hyperchad_renderer_android = { workspace = true }
+hyperchad_renderer_android = { workspace = true, features = ["remote"] }
 
 [features]
 fail-on-warnings = [
