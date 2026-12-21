@@ -1,0 +1,25 @@
+[package]
+authors     = { workspace = true }
+categories  = ["games"]
+description = "Words with More Than Friends on Android, as a native client of the server"
+edition     = { workspace = true }
+keywords    = ["android", "game", "hyperchad", "word"]
+license     = { workspace = true }
+name        = "wwmtf_android"
+publish     = false
+readme      = { workspace = true }
+repository  = { workspace = true }
+version     = { workspace = true }
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+hyperchad                  = { workspace = true, features = ["router", "router-remote"] }
+hyperchad_renderer_android = { workspace = true }
+
+[features]
+fail-on-warnings = [
+    "hyperchad/fail-on-warnings",
+    "hyperchad_renderer_android/fail-on-warnings",
+]

@@ -1,0 +1,90 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "com.wwmtf.android"
+    compileSdk = 36
+    ndkVersion = "30.0.16248370"
+
+    defaultConfig {
+        applicationId = "com.wwmtf.android"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1.0"
+    }
+
+    buildTypes {
+        // A debug build may talk to a development server over plain HTTP.
+        debug { manifestPlaceholders["cleartext"] = "true" }
+        release { manifestPlaceholders["cleartext"] = "false" }
+    }
+
+    sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("rustJniLibs"))
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_17 } }
+
+dependencies {
+    implementation(project(":views"))
+}
+
+// libwwmtf_android.so, built for each ABI with the NDK's clang as its linker.
+// `-Phyperchad.abis=arm64-v8a,x86_64` picks the ABIs (default arm64-v8a) and
+// `-Pwwmtf.server=https://...` the server the app talks to.
+val abiTargets = mapOf(
+    "arm64-v8a" to "aarch64-linux-android",
+    "x86_64" to "x86_64-linux-android",
+)
+val abis = (findProperty("hyperchad.abis") as String? ?: "arm64-v8a").split(",").map { it.trim() }
+val rustProfile = findProperty("hyperchad.rustProfile") as String? ?: "debug"
+val server = findProperty("wwmtf.server") as String?
+// `-Phyperchad.cargoConfig=<file>` passes extra Cargo configuration, such as a
+// `[patch]` building against a local HyperChad checkout.
+val cargoConfig = findProperty("hyperchad.cargoConfig") as String?
+val repoRoot = rootDir.resolve("../..").canonicalFile
+val rustTarget = repoRoot.resolve("target")
+
+val buildRust by tasks.registering {
+    description = "Builds libwwmtf_android.so for the selected ABIs"
+    outputs.dir(layout.buildDirectory.dir("rustJniLibs"))
+    outputs.upToDateWhen { false }
+    doLast {
+        delete(layout.buildDirectory.dir("rustJniLibs"))
+        val ndk = System.getenv("ANDROID_NDK_ROOT") ?: error("ANDROID_NDK_ROOT is not set: build in an Android shell")
+        val host = if (System.getProperty("os.name").startsWith("Mac")) "darwin-x86_64" else "linux-x86_64"
+        val bin = "$ndk/toolchains/llvm/prebuilt/$host/bin"
+        for (abi in abis) {
+            val triple = abiTargets[abi] ?: error("unsupported ABI $abi")
+            val env = triple.uppercase().replace('-', '_')
+            val clang = "$bin/${triple}26-clang"
+            val command = mutableListOf("cargo", "build", "-p", "wwmtf_android", "--target", triple)
+            if (rustProfile == "release") command += "--release"
+            if (cargoConfig != null) command += listOf("--config", cargoConfig)
+            providers.exec {
+                workingDir = repoRoot
+                commandLine(command)
+                environment("CARGO_TARGET_${env}_LINKER", clang)
+                environment("CC_${triple.replace('-', '_')}", clang)
+                environment("AR_${triple.replace('-', '_')}", "$bin/llvm-ar")
+                environment("CARGO_TARGET_DIR", rustTarget.path)
+                if (server != null) environment("WWMTF_SERVER_URL", server)
+            }.result.get().assertNormalExitValue()
+            copy {
+                from(rustTarget.resolve("$triple/$rustProfile/libwwmtf_android.so"))
+                into(layout.buildDirectory.dir("rustJniLibs/$abi"))
+            }
+        }
+    }
+}
+
+tasks.named("preBuild") { dependsOn(buildRust) }

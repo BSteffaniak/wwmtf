@@ -71,6 +71,8 @@ futures-lite = { workspace = true }
 [features]
 actix = [
     "hyperchad/renderer-html-actix",
+    # Native apps use the same routes: they ask for views instead of HTML.
+    "hyperchad/renderer-html-native-views",
     "hyperchad/shared-state-models",
     "hyperchad/shared-state-transport",
 ]
