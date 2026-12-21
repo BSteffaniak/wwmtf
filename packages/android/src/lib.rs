@@ -45,6 +45,8 @@ pub fn app(environment: &AppEnvironment) -> AppConfig {
         background: None,
         // The server's shared-state stream keeps games and lobbies live.
         live: Some(origin),
+        // The server sends its breakpoints with its views.
+        responsive_triggers: std::collections::BTreeMap::new(),
     }
 }
 
