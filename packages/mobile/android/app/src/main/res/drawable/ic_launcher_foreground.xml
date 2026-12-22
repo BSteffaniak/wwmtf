@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A sunny letter tile, as the brand mark spells WORDS in them. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- The tile's edge, then its face. -->
+    <path
+        android:fillColor="#D99A1E"
+        android:pathData="M33,26H75A9,9 0 0,1 84,35V77A9,9 0 0,1 75,86H33A9,9 0 0,1 24,77V35A9,9 0 0,1 33,26Z" />
+    <path
+        android:fillColor="#FFD166"
+        android:pathData="M33,22H75A9,9 0 0,1 84,31V71A9,9 0 0,1 75,80H33A9,9 0 0,1 24,71V31A9,9 0 0,1 33,22Z" />
+    <path
+        android:fillColor="#3A2608"
+        android:pathData="M33,34H40.5L45,56L50.5,34H57.5L63,56L67.5,34H75L67,68H59.5L54,47L48.5,68H41Z" />
+</vector>
