@@ -11,6 +11,25 @@ readme      = { workspace = true }
 repository  = { workspace = true }
 version     = { workspace = true }
 
+# The apps, as `hyperchad-app` builds them (HyperChad's packages/hyperchad/app_cli):
+# there's no Android or iOS project to keep, it generates one for each build.
+[package.metadata.hyperchad.app]
+icon        = "icon.svg"
+id          = "com.wwmtf"
+name        = "Words with More Than Friends"
+url-schemes = ["wwmtf"]
+
+[package.metadata.hyperchad.app.android]
+adaptive-icon = { foreground = "icon-foreground.svg", background = "#251a4f" }
+# Debug builds talk to the development server over plain HTTP.
+cleartext = "debug"
+id        = "com.wwmtf.android"
+theme     = "@android:style/Theme.Material.Light.NoActionBar"
+
+[package.metadata.hyperchad.app.ios]
+display-name = "Words"
+id           = "com.wwmtf.ios"
+
 [lib]
 # A shared library for Android, a static library for iOS.
 crate-type = ["cdylib", "rlib", "staticlib"]

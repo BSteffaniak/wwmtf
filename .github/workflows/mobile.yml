@@ -2,6 +2,9 @@ name: Mobile Apps
 
 # The Android and iOS apps (packages/mobile): thin native clients of the
 # production server, whose pages they show with HyperChad's native toolkits.
+# There's no Android or iOS project in the repository: `hyperchad-app`, from the
+# HyperChad revision Cargo.lock pins, generates one for each build from the
+# crate's `[package.metadata.hyperchad.app]`.
 #
 # Every push to master that changes them builds the signed Android APK and
 # publishes it as the rolling `android-latest` release, with a QR code that
@@ -77,6 +80,11 @@ jobs:
         with:
           key: android
 
+      - name: Install hyperchad-app
+        run: |
+          rev="$(grep -m1 -o 'MoosicBox.git?branch=master#[0-9a-f]*' Cargo.lock | cut -d'#' -f2)"
+          cargo install --locked --git https://github.com/MoosicBox/MoosicBox --rev "$rev" hyperchad_app_cli
+
       - id: version
         name: Version
         run: |
@@ -94,30 +102,26 @@ jobs:
         run: |
           test -n "$KEYSTORE_BASE64" || { echo "WWMTF_ANDROID_KEYSTORE_BASE64 is not set" >&2; exit 1; }
           printf '%s' "$KEYSTORE_BASE64" | base64 -d >"$RUNNER_TEMP/release.jks"
-          echo "WWMTF_ANDROID_KEYSTORE=$RUNNER_TEMP/release.jks" >>"$GITHUB_ENV"
+          echo "HYPERCHAD_ANDROID_KEYSTORE=$RUNNER_TEMP/release.jks" >>"$GITHUB_ENV"
 
       - name: Build the APK
-        working-directory: packages/mobile/android
         env:
-          WWMTF_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.WWMTF_ANDROID_KEYSTORE_PASSWORD }}
-          VERSION_CODE: ${{ steps.version.outputs.code }}
-          VERSION_NAME: ${{ steps.version.outputs.name }}
+          HYPERCHAD_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.WWMTF_ANDROID_KEYSTORE_PASSWORD }}
+          HYPERCHAD_ANDROID_KEY_ALIAS: wwmtf
+          HYPERCHAD_APP_VERSION_CODE: ${{ steps.version.outputs.code }}
+          HYPERCHAD_APP_VERSION_NAME: ${{ steps.version.outputs.name }}
+          WWMTF_SERVER_URL: ${{ env.SERVER_URL }}
         run: |
-          ./gradlew --no-daemon --console=plain :app:assembleRelease \
-            -Phyperchad.abis=arm64-v8a \
-            -Phyperchad.rustProfile=release \
-            "-Pwwmtf.server=$SERVER_URL" \
-            "-Pwwmtf.versionCode=$VERSION_CODE" \
-            "-Pwwmtf.versionName=$VERSION_NAME"
+          apk="$(hyperchad-app build -p wwmtf_mobile --toolkit android-views --release --abis arm64-v8a | tail -1)"
+          mkdir dist
+          cp "$apk" dist/wwmtf-android.apk
 
       - name: Check the signature
         if: github.event_name != 'pull_request'
         run: |
           rm -f "$RUNNER_TEMP/release.jks"
           apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
-          "$apksigner" verify --print-certs packages/mobile/android/app/build/outputs/apk/release/app-release.apk
-          mkdir dist
-          cp packages/mobile/android/app/build/outputs/apk/release/app-release.apk dist/wwmtf-android.apk
+          "$apksigner" verify --print-certs dist/wwmtf-android.apk
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name != 'pull_request'
@@ -190,7 +194,14 @@ jobs:
         with:
           key: ios
 
+      - name: Install hyperchad-app
+        run: |
+          rev="$(grep -m1 -o 'MoosicBox.git?branch=master#[0-9a-f]*' Cargo.lock | cut -d'#' -f2)"
+          cargo install --locked --git https://github.com/MoosicBox/MoosicBox --rev "$rev" hyperchad_app_cli
+
       # Distributing the iOS app needs an Apple Developer account; until then
       # this keeps it building.
       - name: Build
-        run: packages/mobile/ios/build.sh --release --server "$SERVER_URL"
+        env:
+          WWMTF_SERVER_URL: ${{ env.SERVER_URL }}
+        run: hyperchad-app build -p wwmtf_mobile --toolkit ios-uikit --release
