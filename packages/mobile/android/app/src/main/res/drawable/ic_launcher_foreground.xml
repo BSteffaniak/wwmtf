@@ -5,6 +5,13 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Launchers show the middle 72 of these 108 units, cut to a circle (or
+         another shape): at 80% the whole tile, corners and all, fits inside. -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.8"
+        android:scaleY="0.8">
     <!-- The tile's edge, then its face. -->
     <path
         android:fillColor="#D99A1E"
@@ -15,4 +22,5 @@
     <path
         android:fillColor="#3A2608"
         android:pathData="M33,34H40.5L45,56L50.5,34H57.5L63,56L67.5,34H75L67,68H59.5L54,47L48.5,68H41Z" />
+    </group>
 </vector>
