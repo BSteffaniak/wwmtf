@@ -677,7 +677,9 @@ fn zoom_button(
                 border-radius=(theme::RADIUS_PILL) align-items="center" justify-content="center"
                 font-family=(theme::FONT_DISPLAY) font-size=(if label.len() > 1 { theme::TEXT_XS } else { theme::TEXT_MD })
                 font-weight=bold cursor=pointer
-                fx-hover=(ActionType::set_background_self(style.hover)) {
+                fx-hover=(ActionType::set_background_self(style.hover))
+                // Shows the tap took while the zoomed board loads.
+                fx-click=(ActionType::set_background_self(style.edge)) {
                 (label)
             }
         }
