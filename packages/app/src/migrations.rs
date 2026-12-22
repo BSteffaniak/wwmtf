@@ -559,6 +559,14 @@ pub fn app_migrations() -> CodeMigrationSource<'static> {
         ],
         "invitation_id",
     ));
+    // Attempts the mobile app started, which finish in the app: see
+    // `mark_oidc_attempt_for_app`.
+    source.add_migration(add_bigint_column_migration(
+        "056_auth_login_attempts_returns_to_app",
+        "auth_login_attempts",
+        "returns_to_app",
+        0,
+    ));
     source
 }
 
@@ -670,9 +678,13 @@ mod tests {
     fn application_schema_has_stable_migration_count() {
         let source = app_migrations();
         let migrations = block_on(source.migrations()).expect("migrations are discoverable");
-        assert_eq!(migrations.len(), 52);
+        assert_eq!(migrations.len(), 53);
         assert_eq!(migrations[0].id(), "001_users");
         assert_eq!(migrations[51].id(), "055_lobby_invitations");
+        assert_eq!(
+            migrations[52].id(),
+            "056_auth_login_attempts_returns_to_app"
+        );
     }
 
     #[test]

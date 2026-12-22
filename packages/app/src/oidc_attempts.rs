@@ -119,6 +119,60 @@ pub async fn create_oidc_attempt(
     Err(OidcAttemptError::Collision)
 }
 
+/// Marks a new attempt as the mobile app's.
+///
+/// The app signs in, not the browser it opens for the provider. The provider
+/// sends that browser back to the
+/// callback, which then hands the callback to the app instead of finishing
+/// it, and the app finishes it with the browser binding only it holds.
+///
+/// # Errors
+///
+/// * Returns [`OidcAttemptError::Invalid`] unless exactly one pending attempt is marked.
+/// * Returns [`OidcAttemptError::Database`] when persistence fails.
+pub async fn mark_oidc_attempt_for_app(
+    db: &dyn Database,
+    attempt_id: &str,
+) -> Result<(), OidcAttemptError> {
+    let updated = db
+        .update("auth_login_attempts")
+        .value("returns_to_app", 1_i64)
+        .where_eq("attempt_id", attempt_id)
+        .where_eq("status", "PENDING")
+        .execute(db)
+        .await?;
+    if updated.len() != 1 {
+        return Err(OidcAttemptError::Invalid);
+    }
+    Ok(())
+}
+
+/// Whether `state` names a live pending attempt the mobile app started (see
+/// [`mark_oidc_attempt_for_app`]). It claims nothing: the app's own request
+/// claims the attempt.
+///
+/// # Errors
+///
+/// * Returns [`OidcAttemptError::Timestamp`] for unsupported timestamps.
+/// * Returns [`OidcAttemptError::Database`] when persistence fails.
+pub async fn oidc_attempt_returns_to_app(
+    db: &dyn Database,
+    state: &str,
+    now: OffsetDateTime,
+) -> Result<bool, OidcAttemptError> {
+    let rows = db
+        .select("auth_login_attempts")
+        .where_eq("state_hash", secret_hash(state))
+        .where_eq("status", "PENDING")
+        .where_eq("returns_to_app", 1_i64)
+        .execute(db)
+        .await?;
+    let Some(row) = rows.first() else {
+        return Ok(false);
+    };
+    Ok(integer_column(row, "expires_at_ms")? > timestamp_ms(now)?)
+}
+
 /// Claims a valid pending OIDC attempt exactly once.
 ///
 /// # Errors
@@ -289,6 +343,66 @@ mod tests {
 
     use super::*;
     use crate::migrate_app;
+
+    #[test]
+    fn only_live_attempts_the_app_started_return_to_it() {
+        block_on(async {
+            let db = switchy_database_connection::builder()
+                .turso()
+                .with_in_memory()
+                .build()
+                .await
+                .expect("Turso opens");
+            migrate_app(&*db).await.expect("migrations run");
+            let now = OffsetDateTime::UNIX_EPOCH;
+            let create = || {
+                create_oidc_attempt(
+                    &*db,
+                    OidcAttemptPurpose::Login,
+                    None,
+                    None,
+                    now,
+                    Duration::minutes(10),
+                )
+            };
+            let browser = create().await.expect("attempt creates");
+            let app = create().await.expect("attempt creates");
+            mark_oidc_attempt_for_app(&*db, &app.attempt_id)
+                .await
+                .expect("attempt marks");
+
+            assert!(
+                !oidc_attempt_returns_to_app(&*db, &browser.state, now)
+                    .await
+                    .unwrap()
+            );
+            assert!(
+                oidc_attempt_returns_to_app(&*db, &app.state, now)
+                    .await
+                    .unwrap()
+            );
+            assert!(
+                !oidc_attempt_returns_to_app(&*db, "unknown", now)
+                    .await
+                    .unwrap()
+            );
+            // Expired, or claimed by the app: nothing to hand back.
+            let later = now + Duration::minutes(11);
+            assert!(
+                !oidc_attempt_returns_to_app(&*db, &app.state, later)
+                    .await
+                    .unwrap()
+            );
+            claim_oidc_attempt(&*db, &app.state, &app.browser_binding, now)
+                .await
+                .expect("the app claims it");
+            assert!(
+                !oidc_attempt_returns_to_app(&*db, &app.state, now)
+                    .await
+                    .unwrap()
+            );
+        });
+    }
 
     #[test]
     fn attempts_are_browser_bound_expiring_and_exactly_once() {

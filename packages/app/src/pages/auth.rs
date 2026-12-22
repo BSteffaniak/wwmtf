@@ -454,6 +454,29 @@ pub fn signed_out_page_for(kicker: &str, lead: &str, hint: Option<&str>) -> Cont
     )
 }
 
+/// The page the browser shows after Google signs in someone who started in the
+/// mobile app: `link` hands the sign-in back to the app, which finishes it.
+#[must_use]
+pub fn app_return_page(link: &str) -> Container {
+    let back = ui::link_button(
+        link,
+        "Return to the app",
+        ButtonVariant::Primary,
+        ButtonSize::Large,
+    );
+    auth_page(
+        &AuthCard {
+            glyph: "✓",
+            glyph_colors: GLYPH_MINT,
+            kicker: "ALMOST THERE",
+            kicker_color: theme::ACCENT,
+            title: "Back to the app",
+            lead: "Google signed you in. Return to the app to finish; you can close this tab.",
+        },
+        &container! { (back) },
+    )
+}
+
 /// Capitalizes the first letter so lowercase domain error strings read as sentences.
 fn sentence_case(message: &str) -> String {
     let mut characters = message.chars();

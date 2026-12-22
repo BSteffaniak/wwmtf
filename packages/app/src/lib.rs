@@ -82,7 +82,8 @@ pub use observability::{AppMetricsSnapshot, app_metrics_snapshot};
 pub use oidc::{GOOGLE_ISSUER, GoogleOidcClient, GoogleOidcError};
 pub use oidc_attempts::{
     ClaimedOidcAttempt, NewOidcAttempt, OidcAttemptError, OidcAttemptPurpose, claim_oidc_attempt,
-    cleanup_oidc_attempts, consume_oidc_attempt, create_oidc_attempt,
+    cleanup_oidc_attempts, consume_oidc_attempt, create_oidc_attempt, mark_oidc_attempt_for_app,
+    oidc_attempt_returns_to_app,
 };
 pub use pages::{
     auth::{login_page, logout_page, migration_page, signed_out_page},

@@ -27,11 +27,12 @@ use crate::{
     create_lobby, create_oidc_attempt, decline_pending_challenge, error_component,
     find_or_create_development_user, google_login_and_create_session, join_lobby, join_lobby_by_id,
     leave_lobby, load_authenticated_dashboard, load_authorized_game_page, load_lobby,
-    load_move_plan, logout_session,
+    load_move_plan, logout_session, mark_oidc_attempt_for_app, oidc_attempt_returns_to_app,
     pages::{
         auth::{
-            invitation_joined_page, invitation_page, login_page, login_page_with_invitation,
-            logout_page, migration_page, product_error_page, signed_out_page, signed_out_page_for,
+            app_return_page, invitation_joined_page, invitation_page, login_page,
+            login_page_with_invitation, logout_page, migration_page, product_error_page,
+            signed_out_page, signed_out_page_for,
         },
         dashboard::dashboard_page,
         game::{
@@ -559,6 +560,28 @@ struct GoogleCallbackQuery {
     state: String,
 }
 
+/// The URL scheme the mobile app opens: a sign-in it started comes back to it
+/// as `wwmtf://auth/google/callback?code=…&state=…`.
+const APP_SCHEME: &str = "wwmtf";
+
+/// Whether `request` comes from the mobile app, which asks for native views
+/// instead of HTML.
+fn from_mobile_app(request: &RouteRequest) -> bool {
+    request.headers.iter().any(|(name, value)| {
+        name.eq_ignore_ascii_case("accept") && value.contains("application/vnd.hyperchad.view+json")
+    })
+}
+
+/// The link that hands a provider's callback for an attempt the mobile app
+/// started back to the app.
+fn app_callback_link(query: &GoogleCallbackQuery) -> String {
+    let query = switchy_url::form_urlencoded_serialize([
+        ("code", query.code.as_str()),
+        ("state", query.state.as_str()),
+    ]);
+    format!("{APP_SCHEME}://auth/google/callback?{query}")
+}
+
 fn google_callback_query(request: &RouteRequest) -> Result<GoogleCallbackQuery, ()> {
     serde_json::from_value(serde_json::to_value(&request.query).unwrap_or_default()).map_err(|_| ())
 }
@@ -616,6 +639,16 @@ async fn google_start_route(
             )));
         }
     };
+    // The app opens the provider in a browser, and finishes the sign-in itself.
+    if from_mobile_app(request)
+        && mark_oidc_attempt_for_app(database, &attempt.attempt_id)
+            .await
+            .is_err()
+    {
+        return View::from(login_page(Some(
+            "Google sign-in could not be started. Please try again.",
+        )));
+    }
     let mut binding = ResponseCookie::secure(
         crate::OIDC_BINDING_COOKIE_NAME,
         attempt.browser_binding.clone(),
@@ -648,6 +681,14 @@ async fn google_callback_route(
         Err(()) => return View::from(login_page(Some("Google sign-in response was invalid."))),
     };
     let Some(binding) = request.cookies.get(crate::OIDC_BINDING_COOKIE_NAME) else {
+        // The browser the mobile app opened, which never had the app's binding:
+        // hand the callback to the app, which finishes it with its binding.
+        if oidc_attempt_returns_to_app(database, &query.state, now)
+            .await
+            .unwrap_or(false)
+        {
+            return View::from(app_return_page(&app_callback_link(&query)));
+        }
         return View::from(login_page(Some("Google sign-in session expired.")));
     };
     let attempt = match claim_oidc_attempt(database, &query.state, binding, now).await {
@@ -768,6 +809,13 @@ async fn migration_start_route(
         Ok(attempt) => attempt,
         Err(_) => return View::from(migration_page(Some("Migration could not be started."))),
     };
+    if from_mobile_app(request)
+        && mark_oidc_attempt_for_app(database, &attempt.attempt_id)
+            .await
+            .is_err()
+    {
+        return View::from(migration_page(Some("Migration could not be started.")));
+    }
     let mut binding = ResponseCookie::secure(
         crate::OIDC_BINDING_COOKIE_NAME,
         attempt.browser_binding.clone(),
@@ -3175,6 +3223,30 @@ mod tests {
                 "avatar enrichment failure cannot invalidate authentication"
             );
         });
+    }
+
+    #[test]
+    fn the_app_is_told_apart_and_handed_its_callback() {
+        let mut request = RouteRequest::from_path("/auth/google/start", RequestInfo::default());
+        assert!(!from_mobile_app(&request));
+        request
+            .headers
+            .insert("accept".to_string(), "text/html".to_string());
+        assert!(!from_mobile_app(&request));
+        request.headers.insert(
+            "Accept".to_string(),
+            "application/vnd.hyperchad.view+json".to_string(),
+        );
+        assert!(from_mobile_app(&request));
+
+        let link = app_callback_link(&GoogleCallbackQuery {
+            code: "4/0Ab cd&e".to_string(),
+            state: "s=t".to_string(),
+        });
+        assert_eq!(
+            link,
+            "wwmtf://auth/google/callback?code=4%2F0Ab+cd%26e&state=s%3Dt"
+        );
     }
 
     #[test]
