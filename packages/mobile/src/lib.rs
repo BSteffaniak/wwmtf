@@ -7,7 +7,9 @@
 //! nothing about it runs on the phone.
 //!
 //! Built for Android, the library exports the app to `HyperChad`'s Android
-//! Views toolkit (`android/`); built for iOS, to its `UIKit` toolkit (`ios/`).
+//! toolkits (Views and Compose), or with the `flutter` feature to Flutter;
+//! built for iOS, to its iOS toolkits. `hyperchad-app` builds the apps around
+//! it (see the `[package.metadata.hyperchad.app]` in its manifest).
 //!
 //! The server's address is fixed when the library is built, from
 //! `WWMTF_SERVER_URL`. It defaults to the development server on the machine
@@ -64,9 +66,16 @@ pub fn app(data_dir: &Path) -> AppConfig {
     }
 }
 
-#[cfg(target_os = "android")]
+#[cfg(all(target_os = "android", not(feature = "flutter")))]
 hyperchad_renderer_android::export_app!(
     |environment: &hyperchad_renderer_android::AppEnvironment| app(&environment.data_dir)
+);
+
+// Flutter on Android: HyperChad's C interface, as on iOS. The Android host
+// still brings the HTTPS verification its `remote` feature sets up.
+#[cfg(all(target_os = "android", feature = "flutter"))]
+hyperchad_renderer_native::export_ffi_app!(
+    |environment: &hyperchad_renderer_native::ffi::AppEnvironment| app(&environment.data_dir)
 );
 
 #[cfg(target_os = "ios")]
