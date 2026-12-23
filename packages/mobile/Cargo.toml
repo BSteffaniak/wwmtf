@@ -32,6 +32,14 @@ cleartext = "debug"
 id        = "com.wwmtf.android"
 theme     = "@android:style/Theme.Material.Light.NoActionBar"
 
+# Firebase Cloud Messaging, for push notifications. These are public: they
+# ship in the app.
+[package.metadata.hyperchad.app.android.strings]
+gcm_defaultSenderId = "25274209736"
+google_api_key      = "AIzaSyDWerQYPna-nZAb3EUVSyqmnKvpI1_FHaI"
+google_app_id       = "1:25274209736:android:4aa7985a9f60017e665cfd"
+project_id          = "wwmtf1"
+
 [package.metadata.hyperchad.app.ios]
 display-name = "Words"
 id           = "com.wwmtf.ios"
