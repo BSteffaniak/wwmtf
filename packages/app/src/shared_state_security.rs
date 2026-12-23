@@ -65,6 +65,8 @@ pub struct GameSharedStateDispatcher {
     subscribers: Mutex<BTreeMap<ChannelId, Vec<GameSubscriber>>>,
     dashboard_revision: AtomicU64,
     diagnostic_salt: uuid::Uuid,
+    /// Tells players' phones about their games, if push is set up.
+    push: Option<Arc<crate::PushNotifier>>,
 }
 
 impl GameSharedStateDispatcher {
@@ -76,6 +78,30 @@ impl GameSharedStateDispatcher {
             subscribers: Mutex::new(BTreeMap::new()),
             dashboard_revision: AtomicU64::new(0),
             diagnostic_salt: uuid::Uuid::new_v4(),
+            push: None,
+        }
+    }
+
+    /// Sends players' phones notifications about their games with `push`.
+    #[must_use]
+    pub fn with_push(mut self, push: Arc<crate::PushNotifier>) -> Self {
+        self.push = Some(push);
+        self
+    }
+
+    /// Tells `to_user_id`'s phones `from_user_id` invited them to `lobby_id`,
+    /// if push is set up.
+    pub(crate) fn notify_invited(&self, lobby_id: &str, from_user_id: &str, to_user_id: &str) {
+        if let Some(push) = &self.push {
+            push.invited(lobby_id, from_user_id, to_user_id);
+        }
+    }
+
+    /// Tells `game_id`'s first player it's their turn, if push is set up and
+    /// they aren't `starter_user_id`, who started it.
+    pub(crate) fn notify_game_started(&self, game_id: GameId, starter_user_id: &str) {
+        if let Some(push) = &self.push {
+            push.game_started(game_id, starter_user_id);
         }
     }
 
@@ -438,6 +464,14 @@ impl SharedStateTransportDispatcher for GameSharedStateDispatcher {
                     Some(&command.command_id),
                     command.created_at_ms,
                 )?;
+                if let Some(push) = &self.push {
+                    push.game_changed(
+                        game_id,
+                        context.participant_id.as_str(),
+                        &game_command,
+                        &state,
+                    );
+                }
                 Ok(vec![TransportInbound::CommandAccepted {
                     command_id: command.command_id,
                     resulting_revision,

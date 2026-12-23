@@ -24,6 +24,7 @@ mod pages;
 mod presentation;
 mod profiles;
 mod projections;
+mod push;
 mod rack_preferences;
 mod routes;
 mod sessions;
@@ -110,6 +111,7 @@ pub use projections::{
     rebuild_all_user_score_totals, rebuild_game_projections, user_game_summaries,
     user_score_totals,
 };
+pub use push::{PushNotifier, REGISTRATION_HEADER, channels as push_channels};
 pub use rack_preferences::{
     RackPreferenceError, load_rack_order, reconcile_rack_order, save_rack_order,
     shuffle_rack_order, swap_rack_tiles,

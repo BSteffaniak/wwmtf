@@ -28,6 +28,9 @@ futures-lite = { version = "2.6.1", default-features = false, features = [
     "std",
 ] }
 hyperchad = { git = "https://github.com/MoosicBox/MoosicBox.git", branch = "master", default-features = false }
+hyperchad_notifications = { git = "https://github.com/MoosicBox/MoosicBox.git", branch = "master", default-features = false }
+hyperchad_notifications_fcm = { git = "https://github.com/MoosicBox/MoosicBox.git", branch = "master", default-features = false }
+hyperchad_push = { git = "https://github.com/MoosicBox/MoosicBox.git", branch = "master", default-features = false }
 hyperchad_renderer_android = { git = "https://github.com/MoosicBox/MoosicBox.git", branch = "master", default-features = false }
 hyperchad_renderer_ios = { git = "https://github.com/MoosicBox/MoosicBox.git", branch = "master", default-features = false }
 hyperchad_renderer_native = { git = "https://github.com/MoosicBox/MoosicBox.git", branch = "master", default-features = false }

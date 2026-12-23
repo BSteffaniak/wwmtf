@@ -78,6 +78,24 @@ fn google_runtime_config(
     }))
 }
 
+/// The push backends players' phones are reached through: Firebase Cloud
+/// Messaging, as the service account whose JSON key is
+/// `WWMTF_FCM_SERVICE_ACCOUNT`. Without it, the server sends no push
+/// notifications.
+fn push_backends() -> Result<Option<hyperchad_push::Push>, Box<dyn std::error::Error>> {
+    let Ok(key) = std::env::var("WWMTF_FCM_SERVICE_ACCOUNT") else {
+        log::info!("push notifications are off: WWMTF_FCM_SERVICE_ACCOUNT isn't set");
+        return Ok(None);
+    };
+    let fcm = hyperchad_push::fcm::Fcm::from_service_account(&key)
+        .map_err(|error| format!("WWMTF_FCM_SERVICE_ACCOUNT: {error}"))?;
+    log::info!(
+        "push notifications go through Firebase project {}",
+        fcm.project_id()
+    );
+    Ok(Some(hyperchad_push::Push::new().with_backend(fcm)))
+}
+
 fn definitions_enabled(value: Option<&str>) -> Result<bool, &'static str> {
     let Some(value) = value else {
         return Ok(true);
@@ -254,8 +272,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     bootstrap_legacy_account(&*database)?;
     let _ = wwmtf_game_domain::bundled_dictionary();
 
-    let dispatcher =
-        std::sync::Arc::new(wwmtf_app::GameSharedStateDispatcher::new(database.clone()));
+    // Push notifications go out on their own runtime, off the requests that
+    // cause them.
+    let push_runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()?;
+    let dispatcher = wwmtf_app::GameSharedStateDispatcher::new(database.clone());
+    let dispatcher = match push_backends()? {
+        Some(push) => dispatcher.with_push(std::sync::Arc::new(wwmtf_app::PushNotifier::new(
+            push,
+            database.clone(),
+            push_runtime.handle().clone(),
+        ))),
+        None => dispatcher,
+    };
+    let dispatcher = std::sync::Arc::new(dispatcher);
     let oidc_runtime = std::sync::Arc::new(
         tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)

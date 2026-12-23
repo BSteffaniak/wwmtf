@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="20 17 68 68">
+  <!-- The status bar's notification icon: Android draws only its shape, in
+       white, so it's the launcher icon's tile with its W cut out. -->
+  <path fill="#fff" fill-rule="evenodd" d="M33 22H75A9 9 0 0 1 84 31V71A9 9 0 0 1 75 80H33A9 9 0 0 1 24 71V31A9 9 0 0 1 33 22ZM33 34H40.5L45 56L50.5 34H57.5L63 56L67.5 34H75L67 68H59.5L54 47L48.5 68H41Z"/>
+</svg>

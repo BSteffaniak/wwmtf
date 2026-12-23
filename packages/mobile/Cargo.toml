@@ -25,6 +25,8 @@ android-flutter = ["flutter"]
 
 [package.metadata.hyperchad.app.android]
 adaptive-icon = { foreground = "icon-foreground.svg", background = "#251a4f" }
+# White on transparent: the status bar draws notifications' icons as shapes.
+notification-icon = "notification-icon.svg"
 # Debug builds talk to the development server over plain HTTP.
 cleartext = "debug"
 id        = "com.wwmtf.android"
@@ -39,9 +41,14 @@ id           = "com.wwmtf.ios"
 crate-type = ["cdylib", "rlib", "staticlib"]
 
 [dependencies]
-hyperchad                  = { workspace = true, features = ["router", "router-remote"] }
-hyperchad_renderer_android = { workspace = true, features = ["remote"] }
-hyperchad_renderer_native  = { workspace = true, optional = true }
+hyperchad                   = { workspace = true, features = ["router", "router-remote"] }
+hyperchad_renderer_android  = { workspace = true, features = ["remote"] }
+hyperchad_renderer_native   = { workspace = true, optional = true }
+# Turn and invitation notifications, pushed through Firebase on Android and
+# Apple's push service on iOS.
+hyperchad_notifications     = { workspace = true }
+hyperchad_notifications_fcm = { workspace = true }
+log                         = { workspace = true }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 hyperchad_renderer_ios = { workspace = true, features = ["remote"] }
@@ -53,6 +60,8 @@ flutter = ["dep:hyperchad_renderer_native", "hyperchad_renderer_native/ffi"]
 
 fail-on-warnings = [
     "hyperchad/fail-on-warnings",
+    "hyperchad_notifications/fail-on-warnings",
+    "hyperchad_notifications_fcm/fail-on-warnings",
     "hyperchad_renderer_android/fail-on-warnings",
     "hyperchad_renderer_ios/fail-on-warnings",
 ]

@@ -354,7 +354,8 @@ async fn join_lobby_in_transaction(
     Ok(())
 }
 
-/// Invites an exact username to an open lobby as its creator.
+/// Invites an exact username to an open lobby as its creator; answers the
+/// invited user's id.
 ///
 /// # Errors
 ///
@@ -365,7 +366,7 @@ pub async fn invite_lobby_username(
     creator_user_id: &str,
     username: &str,
     now: OffsetDateTime,
-) -> Result<(), LobbyError> {
+) -> Result<String, LobbyError> {
     let normalized = crate::normalize_username(username.trim().trim_start_matches('@'))
         .map_err(|_| LobbyError::UnknownUsername)?;
     let (user_id, _) = crate::find_user_by_username(db, &normalized)
@@ -374,7 +375,7 @@ pub async fn invite_lobby_username(
     let tx = db.begin_transaction().await?;
     invite_user_in_transaction(&*tx, lobby_id, creator_user_id, &user_id, now).await?;
     tx.commit().await?;
-    Ok(())
+    Ok(user_id)
 }
 
 async fn invite_user_in_transaction(

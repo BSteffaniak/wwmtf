@@ -192,7 +192,7 @@ async fn dashboard_action_route(
     let result: Result<(), ProductWorkflowError> = match form.action.as_str() {
         "ACCEPT_CHALLENGE" => accept_pending_challenge(database, &form.challenge_id, &user_id, now)
             .await
-            .map(|_| ()),
+            .map(|game_id| dispatcher.notify_game_started(game_id, &user_id)),
         "DECLINE_CHALLENGE" => {
             decline_pending_challenge(database, &form.challenge_id, &user_id, now).await
         }
@@ -934,6 +934,8 @@ async fn logout_route(
     if request.method.as_ref() != "POST" {
         return View::from(logout_page());
     }
+    // The phone signing out stops getting this player's notifications.
+    crate::push::forget_request_registration(database, request).await;
     if let Some(session) = request.cookies.get(crate::SESSION_COOKIE_NAME)
         && logout_session(database, session, now).await.is_err()
     {
@@ -1818,7 +1820,10 @@ async fn lobby_action_route(
         "INVITE" => {
             crate::lobbies::invite_lobby_username(database, lobby_id, &user_id, &form.username, now)
                 .await
-                .map(|()| None)
+                .map(|invited| {
+                    dispatcher.notify_invited(lobby_id, &user_id, &invited);
+                    None
+                })
         }
         "ACCEPT_INVITE" | "DECLINE_INVITE" => crate::lobbies::respond_lobby_invitation(
             database,
@@ -1849,6 +1854,7 @@ async fn lobby_action_route(
             u64::try_from(now.unix_timestamp_nanos()).unwrap_or_default(),
         )
         .await
+        .inspect(|game_id| dispatcher.notify_game_started(*game_id, &user_id))
         .map(Some),
         "CANCEL" => cancel_lobby(database, lobby_id, &user_id, now)
             .await
@@ -2444,7 +2450,10 @@ pub async fn dashboard_route(
     now: OffsetDateTime,
 ) -> Container {
     match load_authenticated_dashboard(database, &request.cookies, now).await {
-        Ok(dashboard) => dashboard_page(&dashboard, now),
+        Ok(dashboard) => {
+            crate::push::remember_registration(database, request, &dashboard.user_id, now).await;
+            dashboard_page(&dashboard, now)
+        }
         Err(PresentationError::Unauthenticated) => signed_out_page(),
         Err(error) => product_error_page("Dashboard unavailable", &error.to_string()),
     }
@@ -2459,6 +2468,7 @@ pub async fn game_route(
     let game_id = request.path.strip_prefix("/games/").unwrap_or_default();
     match load_authorized_game_page(database, &request.cookies, game_id, now).await {
         Ok(game) => {
+            crate::push::remember_registration(database, request, &game.user_id, now).await;
             let stored = load_move_plan(database, game.game_id, &game.user_id)
                 .await
                 .ok()

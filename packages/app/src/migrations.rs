@@ -567,6 +567,26 @@ pub fn app_migrations() -> CodeMigrationSource<'static> {
         "returns_to_app",
         0,
     ));
+    // The phones players' notifications go to: see `push`.
+    source.add_migration(table_migration(
+        "057_push_registrations",
+        "push_registrations",
+        vec![
+            text("registration_key"),
+            text("provider"),
+            text("token"),
+            text("user_id"),
+            bigint("updated_at_ms"),
+        ],
+        "registration_key",
+    ));
+    source.add_migration(index_migration(
+        "058_push_registrations_user",
+        "idx_push_registrations_user_id",
+        "push_registrations",
+        vec!["user_id"],
+        false,
+    ));
     source
 }
 
@@ -678,13 +698,15 @@ mod tests {
     fn application_schema_has_stable_migration_count() {
         let source = app_migrations();
         let migrations = block_on(source.migrations()).expect("migrations are discoverable");
-        assert_eq!(migrations.len(), 53);
+        assert_eq!(migrations.len(), 55);
         assert_eq!(migrations[0].id(), "001_users");
         assert_eq!(migrations[51].id(), "055_lobby_invitations");
         assert_eq!(
             migrations[52].id(),
             "056_auth_login_attempts_returns_to_app"
         );
+        assert_eq!(migrations[53].id(), "057_push_registrations");
+        assert_eq!(migrations[54].id(), "058_push_registrations_user");
     }
 
     #[test]

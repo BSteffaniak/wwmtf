@@ -11,6 +11,11 @@
 //! built for iOS, to its iOS toolkits. `hyperchad-app` builds the apps around
 //! it (see the `[package.metadata.hyperchad.app]` in its manifest).
 //!
+//! The app asks to show notifications and registers for push (Firebase on
+//! Android, Apple's push service on iOS); it sends its registration with every
+//! page request, so the server knows which player's turns and invitations to
+//! push to the phone.
+//!
 //! The server's address is fixed when the library is built, from
 //! `WWMTF_SERVER_URL`. It defaults to the development server on the machine
 //! running the emulator or simulator.
@@ -23,6 +28,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use hyperchad::router::remote::RemoteOrigin;
+use hyperchad_notifications::{Channel, Event, Importance};
+// Firebase is the push provider on Android: depending on it puts it in the app.
+use hyperchad_notifications_fcm as _;
 // Both hosts run the same native session, so they take the same configuration.
 use hyperchad_renderer_android::{AppConfig, AppRoutes};
 
@@ -55,6 +63,7 @@ pub fn app(data_dir: &Path) -> AppConfig {
             .expect("HTTP client for the wwmtf server")
             .with_cookie_file(data_dir.join("cookies")),
     );
+    notifications(&origin);
     AppConfig {
         routes: AppRoutes::Remote(origin.clone()),
         initial_route: "/".to_owned(),
@@ -82,3 +91,39 @@ hyperchad_renderer_native::export_ffi_app!(
 hyperchad_renderer_ios::export_app!(|environment: &hyperchad_renderer_ios::AppEnvironment| app(
     &environment.data_dir
 ));
+
+/// The request header the server reads the phone's push registration from
+/// (the server's `REGISTRATION_HEADER`).
+const REGISTRATION_HEADER: &str = "x-push-registration";
+
+/// Sets up the turn and invitation notifications: their channels, the
+/// permission to show them, and push, whose registration goes to the server
+/// with every page request from then on.
+fn notifications(origin: &Arc<RemoteOrigin>) {
+    // The server's channel ids (its `push_channels`).
+    hyperchad_notifications::define_channel(&Channel {
+        id: "turns".to_owned(),
+        name: "Turns".to_owned(),
+        description: Some("When it's your turn, and when a game ends".to_owned()),
+        importance: Importance::High,
+    });
+    hyperchad_notifications::define_channel(&Channel {
+        id: "invitations".to_owned(),
+        name: "Invitations".to_owned(),
+        description: Some("When someone invites you to a game".to_owned()),
+        importance: Importance::High,
+    });
+    let origin = origin.clone();
+    hyperchad_notifications::on_event(move |event| match event {
+        Event::Registered(registration) => {
+            let value = format!("{}:{}", registration.provider, registration.token);
+            origin.set_header(REGISTRATION_HEADER, Some(&value));
+        }
+        Event::RegistrationFailed { provider, error } => {
+            log::warn!("push registration with {provider} failed: {error}");
+        }
+        _ => {}
+    });
+    hyperchad_notifications::request_permission();
+    hyperchad_notifications::register_push();
+}
