@@ -66,11 +66,11 @@ The state bucket has a 365-day immutable `history/` prefix and a matching expira
 
 ## Cloudflare shared rules
 
-The dynamic redirect phase is independently enabled and guarded. Before every infrastructure apply, the workflow queries Cloudflare's `http_request_dynamic_redirect` entry point:
+The dynamic redirect and response compression phases are independently enabled and guarded. Before every infrastructure apply, `scripts/adopt-cloudflare-rulesets.sh` queries Cloudflare's `http_request_dynamic_redirect` and `http_response_compression` entry points. For each one:
 
-- If none exists, OpenTofu creates it with the WWMTF path redirect.
+- If none exists, OpenTofu creates it with the WWMTF rules.
 - If an empty entry point exists, the workflow imports and adopts it.
-- If an unmanaged entry point contains rules, the workflow stops before planning so it cannot delete unrelated redirects.
+- If an unmanaged entry point contains rules, the workflow stops before planning so it cannot delete unrelated rules. The redirect phase accepts the reviewed planning-poker baseline; the compression phase has no baseline.
 - If OpenTofu already owns the entry point, planning proceeds normally.
 
 If the guard finds existing rules, run the `Inventory Cloudflare Redirects` workflow. It exports the complete shared ruleset as a seven-day workflow artifact without printing it into logs. Model every exported rule in `infra/deploy/rules.tf`, then import the ruleset before applying.
@@ -78,6 +78,8 @@ If the guard finds existing rules, run the `Inventory Cloudflare Redirects` work
 After adoption, do not edit redirect rules in the Cloudflare dashboard. Add all redirects for `hyperchad.dev` to the authoritative OpenTofu ruleset.
 
 The redirect preserves query strings and maps both `/games/wwmtf` and `/games/wwmtf/*` to the equivalent path on `https://wwmtf.hyperchad.dev`.
+
+Cloudflare decompresses origin responses and re-compresses only content types on its default list, which excludes HyperChad's `application/vnd.hyperchad.view+json`. The compression rule compresses those views with Brotli or gzip for the WWMTF hostname, so the mobile apps receive them compressed. The Cloudflare API token needs zone permission to edit response compression rules.
 
 Other shared phases—custom firewall, managed WAF, rate limiting, cache settings, and response-header transforms—remain independently disabled until their existing rules are inventoried and imported. The application and nginx continue to enforce their own hostname, method, origin, body-size, caching, and security-header boundaries in the meantime.
 

@@ -7,8 +7,10 @@ fly_ipv6_address        = "discover-with-flyctl"
 fly_ownership_txt       = "discover-with-flyctl"
 state_bucket_name       = "wwmtf-opentofu-state"
 
-# The guarded preflight creates or adopts only the shared redirect phase.
-manage_redirect_ruleset = true
+# The guarded preflight creates or adopts the shared redirect and compression
+# phases.
+manage_redirect_ruleset    = true
+manage_compression_ruleset = true
 
 # Other shared phases stay disabled until their existing rules are inventoried
 # and imported into this stack.

@@ -71,6 +71,32 @@ resource "cloudflare_ruleset" "redirects" {
   ]
 }
 
+# Cloudflare decompresses what the origin sends and re-compresses only the
+# content types on its own list. HyperChad's view type isn't on it, so without
+# this rule the mobile apps receive every view uncompressed.
+resource "cloudflare_ruleset" "compression" {
+  count       = var.manage_compression_ruleset ? 1 : 0
+  zone_id     = local.zone_id
+  name        = "Response compression"
+  description = "Shared response compression rules for hyperchad.dev services"
+  kind        = "zone"
+  phase       = "http_response_compression"
+
+  rules = [{
+    action = "compress_response"
+    action_parameters = {
+      algorithms = [
+        { name = "brotli" },
+        { name = "gzip" },
+      ]
+    }
+    expression  = "http.host eq \"${local.app_hostname}\" and http.response.content_type.media_type eq \"application/vnd.hyperchad.view+json\""
+    description = "Compress HyperChad views for the WWMTF apps"
+    enabled     = true
+    ref         = "wwmtf_hyperchad_views"
+  }]
+}
+
 resource "cloudflare_ruleset" "firewall" {
   count       = var.manage_firewall_ruleset ? 1 : 0
   zone_id     = local.zone_id

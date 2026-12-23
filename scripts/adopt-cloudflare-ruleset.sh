@@ -1,12 +1,26 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Adopts a zone's shared entry-point ruleset for one phase into OpenTofu, or
+# refuses when the phase already holds rules nobody has reviewed.
+#
+# Usage: adopt-cloudflare-ruleset.sh PHASE RESOURCE_ADDRESS [RULESET_ID RULES_SHA256]
+#
+# An absent or empty ruleset is always safe to take over. A populated one is
+# adopted only when it matches the reviewed baseline given by RULESET_ID and
+# RULES_SHA256.
+
 ZONE_NAME="${CLOUDFLARE_ZONE_NAME:-hyperchad.dev}"
-PHASE="http_request_dynamic_redirect"
-EXPECTED_RULESET_ID="67478f03550248edb045997f49ded3ce"
-EXPECTED_RULES_SHA256="aa31e6fbfd7fc431db2be98c92b02279dc35346aaaec108cf4b87acf194404a2"
 DEPLOY_DIR="infra/deploy"
-RESOURCE_ADDRESS='cloudflare_ruleset.redirects[0]'
+
+[[ $# -eq 2 || $# -eq 4 ]] || {
+    echo "usage: $0 PHASE RESOURCE_ADDRESS [RULESET_ID RULES_SHA256]" >&2
+    exit 2
+}
+PHASE="$1"
+RESOURCE_ADDRESS="$2"
+EXPECTED_RULESET_ID="${3:-}"
+EXPECTED_RULES_SHA256="${4:-}"
 
 require_env() {
     local name="$1"
@@ -75,7 +89,7 @@ case "$ruleset_status" in
         ruleset_id="$(jq -r '.result.id // empty' "$ruleset_file")"
         rule_count="$(jq -r '.result.rules | length' "$ruleset_file")"
         [[ -n "$ruleset_id" ]] || {
-            echo "Existing redirect ruleset has no ID" >&2
+            echo "Existing ${PHASE} ruleset has no ID" >&2
             exit 1
         }
         if [[ "$rule_count" != "0" ]]; then
@@ -86,14 +100,14 @@ case "$ruleset_status" in
                     | sha256sum \
                     | cut -d ' ' -f 1
             )"
-            if [[ "$ruleset_id" != "$EXPECTED_RULESET_ID" || "$actual_rules_sha256" != "$EXPECTED_RULES_SHA256" ]]; then
-                echo "Refusing to replace an unknown unmanaged shared Cloudflare redirect ruleset." >&2
+            if [[ -z "$EXPECTED_RULESET_ID" || "$ruleset_id" != "$EXPECTED_RULESET_ID" || "$actual_rules_sha256" != "$EXPECTED_RULES_SHA256" ]]; then
+                echo "Refusing to replace an unknown unmanaged shared Cloudflare ${PHASE} ruleset." >&2
                 echo "Ruleset ID: ${ruleset_id}; existing rules: ${rule_count}." >&2
-                echo "Expected reviewed ruleset ID: ${EXPECTED_RULESET_ID}." >&2
+                echo "Expected reviewed ruleset ID: ${EXPECTED_RULESET_ID:-none}." >&2
                 jq -r '.result.rules[] | "- " + (.description // .ref // .id)' "$ruleset_file" >&2
                 exit 1
             fi
-            echo "Existing redirect ruleset matches the reviewed planning-poker baseline"
+            echo "Existing ${PHASE} ruleset matches the reviewed baseline"
         fi
         tofu -chdir="$DEPLOY_DIR" import -input=false \
             "$RESOURCE_ADDRESS" \

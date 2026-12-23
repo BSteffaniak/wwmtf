@@ -6,7 +6,7 @@ TEST_DIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_DIR"' EXIT
 
 mkdir -p "$TEST_DIR/bin" "$TEST_DIR/repo/scripts" "$TEST_DIR/repo/infra/deploy"
-cp "$ROOT_DIR/scripts/adopt-cloudflare-redirects.sh" "$TEST_DIR/repo/scripts/"
+cp "$ROOT_DIR/scripts/adopt-cloudflare-ruleset.sh" "$ROOT_DIR/scripts/adopt-cloudflare-rulesets.sh" "$TEST_DIR/repo/scripts/"
 
 cat >"$TEST_DIR/bin/curl" <<'EOF'
 #!/usr/bin/env bash
@@ -70,7 +70,7 @@ set -euo pipefail
 case "$*" in
     "-chdir=infra/deploy state list")
         if [[ "${MOCK_RULESET_SCENARIO:?}" == "managed" ]]; then
-            printf '%s\n' 'cloudflare_ruleset.redirects[0]'
+            printf '%s\n' 'cloudflare_ruleset.redirects[0]' 'cloudflare_ruleset.compression[0]'
         else
             exit 1
         fi
@@ -78,6 +78,9 @@ case "$*" in
     "-chdir=infra/deploy import -input=false cloudflare_ruleset.redirects[0] zones/zone-id/ruleset-id"|\
     "-chdir=infra/deploy import -input=false cloudflare_ruleset.redirects[0] zones/zone-id/67478f03550248edb045997f49ded3ce")
         printf 'imported\n' >>"${MOCK_IMPORT_LOG:?}"
+        ;;
+    "-chdir=infra/deploy import -input=false cloudflare_ruleset.compression[0] zones/zone-id/ruleset-id")
+        printf 'imported compression\n' >>"${MOCK_IMPORT_LOG:?}"
         ;;
     *)
         echo "unexpected tofu arguments: $*" >&2
@@ -89,6 +92,7 @@ chmod +x "$TEST_DIR/bin/tofu"
 
 run_scenario() {
     local scenario="$1"
+    shift
     (
         cd "$TEST_DIR/repo"
         PATH="$TEST_DIR/bin:$PATH" \
@@ -96,23 +100,61 @@ run_scenario() {
             MOCK_IMPORT_LOG="$TEST_DIR/imports" \
             CLOUDFLARE_API_TOKEN=cloudflare-token \
             CLOUDFLARE_ACCOUNT_ID=account-id \
-            ./scripts/adopt-cloudflare-redirects.sh
+            "$@"
     )
 }
 
+redirects() {
+    run_scenario "$1" ./scripts/adopt-cloudflare-ruleset.sh \
+        http_request_dynamic_redirect 'cloudflare_ruleset.redirects[0]' \
+        67478f03550248edb045997f49ded3ce \
+        aa31e6fbfd7fc431db2be98c92b02279dc35346aaaec108cf4b87acf194404a2
+}
+
+compression() {
+    run_scenario "$1" ./scripts/adopt-cloudflare-ruleset.sh \
+        http_response_compression 'cloudflare_ruleset.compression[0]'
+}
+
 : >"$TEST_DIR/imports"
-run_scenario missing
+redirects missing
 [[ ! -s "$TEST_DIR/imports" ]]
 
-run_scenario empty
+redirects empty
 grep -Fxq imported "$TEST_DIR/imports"
 
-run_scenario populated
+redirects populated
 [[ "$(grep -c '^imported$' "$TEST_DIR/imports")" -eq 2 ]]
 
-if run_scenario unknown; then
+if redirects unknown; then
     echo "Unknown unmanaged ruleset was not rejected" >&2
     exit 1
 fi
 
-echo "Cloudflare redirect adoption tests passed"
+: >"$TEST_DIR/imports"
+compression missing
+[[ ! -s "$TEST_DIR/imports" ]]
+
+compression empty
+grep -Fxq 'imported compression' "$TEST_DIR/imports"
+
+# Without a reviewed baseline, any existing rules are refused, even ones that
+# happen to match another phase's baseline.
+for scenario in populated unknown; do
+    if compression "$scenario"; then
+        echo "Unreviewed ${scenario} compression ruleset was not rejected" >&2
+        exit 1
+    fi
+done
+
+# The wrapper's arguments reach the script, and managed phases are left alone.
+: >"$TEST_DIR/imports"
+run_scenario managed ./scripts/adopt-cloudflare-rulesets.sh
+[[ ! -s "$TEST_DIR/imports" ]]
+
+if run_scenario managed ./scripts/adopt-cloudflare-ruleset.sh only-one-argument; then
+    echo "Missing arguments were not rejected" >&2
+    exit 1
+fi
+
+echo "Cloudflare ruleset adoption tests passed"

@@ -43,6 +43,12 @@ variable "manage_redirect_ruleset" {
   description = "Manage the shared dynamic redirect phase after guarded preflight adoption"
 }
 
+variable "manage_compression_ruleset" {
+  type        = bool
+  default     = true
+  description = "Manage the shared response compression phase after guarded preflight adoption"
+}
+
 variable "manage_firewall_ruleset" {
   type        = bool
   default     = false
