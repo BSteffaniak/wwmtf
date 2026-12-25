@@ -171,10 +171,20 @@ fn user_of<'a>(users: &'a [(String, String)], player: &PlayerId) -> Option<&'a s
 }
 
 /// What a notification about a game says, for the phone.
+/// The id of the notifications about `game_id`: a new one replaces the last.
+fn game_notification(game_id: GameId) -> String {
+    format!("game-{game_id}")
+}
+
+/// The id of the invitation to `lobby_id`.
+fn lobby_notification(lobby_id: &str) -> String {
+    format!("lobby-{lobby_id}")
+}
+
 fn game_message(game_id: GameId, title: String, body: String, channel: &str) -> Message {
     Message {
         // One notification per game: a newer one replaces it.
-        id: Some(format!("game-{game_id}")),
+        id: Some(game_notification(game_id)),
         title: Some(title),
         body: Some(body),
         page: Some(format!("/games/{game_id}")),
@@ -240,8 +250,9 @@ impl PushNotifier {
     }
 
     /// After `actor_user_id`'s `command` in `game_id` left it as `state`:
-    /// tells the next player it's their turn, or everyone else the game is
-    /// over.
+    /// clears the actor's notification about the game (they've had their
+    /// turn, perhaps on another device), and tells the next player it's their
+    /// turn, or everyone else the game is over.
     pub fn game_changed(
         self: &Arc<Self>,
         game_id: GameId,
@@ -254,6 +265,10 @@ impl PushNotifier {
         let command = command.clone();
         let state = state.clone();
         self.runtime.spawn(async move {
+            let clear = Message::clear(game_notification(game_id));
+            notifier
+                .send(std::slice::from_ref(&actor_user_id), &clear)
+                .await;
             let db = &*notifier.database;
             let users = game_users(db, game_id).await;
             let actor = display_name(db, &actor_user_id).await;
@@ -328,6 +343,15 @@ impl PushNotifier {
         });
     }
 
+    /// After `user_id` answered their invitation to `lobby_id`: clears it from
+    /// their phones, wherever they answered it.
+    pub fn invitation_answered(self: &Arc<Self>, lobby_id: &str, user_id: &str) {
+        self.notify(
+            vec![user_id.to_owned()],
+            Message::clear(lobby_notification(lobby_id)),
+        );
+    }
+
     /// After `from_user_id` invited `to_user_id` to `lobby_id`.
     pub fn invited(self: &Arc<Self>, lobby_id: &str, from_user_id: &str, to_user_id: &str) {
         let notifier = self.clone();
@@ -337,7 +361,7 @@ impl PushNotifier {
         self.runtime.spawn(async move {
             let inviter = display_name(&*notifier.database, &from_user_id).await;
             let message = Message {
-                id: Some(format!("lobby-{lobby_id}")),
+                id: Some(lobby_notification(&lobby_id)),
                 title: Some("Game invitation".to_owned()),
                 body: Some(format!("{inviter} invited you to a game.")),
                 page: Some(format!("/lobbies/{lobby_id}")),
@@ -492,20 +516,36 @@ mod tests {
             notifier.game_changed(game_id, &first, &GameCommand::Pass, &state);
 
             let mut waited = Duration::ZERO;
-            while recorder.0.lock().unwrap().len() < 2 && waited < Duration::from_secs(10) {
+            while recorder.0.lock().unwrap().len() < 3 && waited < Duration::from_secs(10) {
                 std::thread::sleep(Duration::from_millis(20));
                 waited += Duration::from_millis(20);
             }
             // The dead phone is forgotten after the send.
             std::thread::sleep(Duration::from_millis(200));
             let sent = recorder.0.lock().unwrap().clone();
-            let tokens = sent
-                .iter()
-                .map(|(token, _)| token.as_str())
-                .collect::<Vec<_>>();
-            assert_eq!(tokens.len(), 2, "{tokens:?}");
-            assert!(tokens.contains(&"second-phone") && tokens.contains(&"dead"));
-            let message = &sent[0].1;
+            let to = |token: &str| {
+                sent.iter()
+                    .filter(|(sent_to, _)| sent_to == token)
+                    .map(|(_, message)| message.clone())
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(sent.len(), 3, "{sent:?}");
+
+            // The player who passed has had their turn: their notification
+            // about the game goes, silently.
+            let cleared = to("first-phone");
+            assert_eq!(cleared.len(), 1, "{sent:?}");
+            assert_eq!(cleared[0].title, None);
+            assert_eq!(
+                cleared[0].to_data(),
+                BTreeMap::from([("clear".to_owned(), format!("game-{game_id}"))])
+            );
+
+            assert_eq!(to("dead").len(), 1, "{sent:?}");
+            let told = to("second-phone");
+            assert_eq!(told.len(), 1, "{sent:?}");
+            let message = &told[0];
+            assert_eq!(message.id, Some(format!("game-{game_id}")));
             assert_eq!(message.title.as_deref(), Some("Your turn"));
             assert_eq!(message.page, Some(format!("/games/{game_id}")));
             assert_eq!(message.channel.as_deref(), Some("turns"));
@@ -520,6 +560,47 @@ mod tests {
             let left = registrations_for(&*db, &second).await;
             assert_eq!(left.len(), 1);
             assert_eq!(left[0].token, "second-phone");
+        });
+    }
+
+    #[test]
+    fn answering_an_invitation_clears_it_from_every_phone() {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        block_on(async {
+            let db = database().await;
+            let now = OffsetDateTime::UNIX_EPOCH;
+            let bob = crate::register(&*db, "bob", "another correct horse battery", now)
+                .await
+                .unwrap();
+            remember_registration(&*db, &phone("phone"), &bob, now).await;
+            remember_registration(&*db, &phone("tablet"), &bob, now).await;
+
+            let recorder = Recorder::default();
+            let notifier = Arc::new(PushNotifier::new(
+                Push::new().with_backend(recorder.clone()),
+                db.clone(),
+                runtime.handle().clone(),
+            ));
+            notifier.invitation_answered("lobby-7", &bob);
+
+            let mut waited = Duration::ZERO;
+            while recorder.0.lock().unwrap().len() < 2 && waited < Duration::from_secs(10) {
+                std::thread::sleep(Duration::from_millis(20));
+                waited += Duration::from_millis(20);
+            }
+            let mut sent = recorder.0.lock().unwrap().clone();
+            sent.sort_by(|a, b| a.0.cmp(&b.0));
+            assert_eq!(
+                sent,
+                vec![
+                    ("phone".to_owned(), Message::clear("lobby-lobby-7")),
+                    ("tablet".to_owned(), Message::clear("lobby-lobby-7")),
+                ]
+            );
         });
     }
 

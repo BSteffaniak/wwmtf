@@ -97,6 +97,14 @@ impl GameSharedStateDispatcher {
         }
     }
 
+    /// Clears `user_id`'s invitation to `lobby_id` from their phones, which
+    /// they answered, if push is set up.
+    pub(crate) fn notify_invitation_answered(&self, lobby_id: &str, user_id: &str) {
+        if let Some(push) = &self.push {
+            push.invitation_answered(lobby_id, user_id);
+        }
+    }
+
     /// Tells `game_id`'s first player it's their turn, if push is set up and
     /// they aren't `starter_user_id`, who started it.
     pub(crate) fn notify_game_started(&self, game_id: GameId, starter_user_id: &str) {

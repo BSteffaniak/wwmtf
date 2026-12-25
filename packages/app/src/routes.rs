@@ -1834,7 +1834,10 @@ async fn lobby_action_route(
             now,
         )
         .await
-        .map(|()| None),
+        .map(|()| {
+            dispatcher.notify_invitation_answered(lobby_id, &user_id);
+            None
+        }),
         "UPDATE" => update_lobby_settings(
             database,
             lobby_id,
